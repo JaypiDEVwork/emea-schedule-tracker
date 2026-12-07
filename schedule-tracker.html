@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EMEA Schedule Tracker — UI Preview</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #EEF2F7;
+      --surface: #FFFFFF;
+      --header-bg: #0F172A;
+      --tz-bg: #1E293B;
+      --border: #E2E8F0;
+      --text: #1A202C;
+      --text-muted: #64748B;
+      --text-inv: #F8FAFC;
+      --text-inv-muted: #94A3B8;
+      --accent: #38BDF8;
+      --hour-w: 48px;
+      --label-w: 200px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+    body > .app-header { flex-shrink: 0; }
+    body > .filter-row { flex-shrink: 0; }
+    body > .chart-wrapper { flex: 1 1 0; overflow: auto; min-height: 0; }
+    body > .legend { flex-shrink: 0; }
+
+
+    /* ---- App Header ---- */
+    .app-header { background: var(--header-bg); color: var(--text-inv); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; gap: 16px; flex-wrap: wrap; }
+    .app-title { font-size: 15px; font-weight: 600; white-space: nowrap; }
+    .app-title .accent { color: var(--accent); }
+    .header-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .dst-badge { display: flex; align-items: center; gap: 7px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 20px; padding: 5px 12px; font-size: 11.5px; color: var(--text-inv-muted); white-space: nowrap; }
+    .dst-dot { width: 7px; height: 7px; border-radius: 50%; background: #64748B; flex-shrink: 0; }
+    .dst-dot.dst-on { background: #FCD34D; }
+    .tz-clocks { display: flex; gap: 18px; }
+    .tz-clock { text-align: center; }
+    .tz-clock-tz { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; margin-bottom: 2px; }
+    .tz-clock-time { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; font-family: 'SF Mono','Consolas',monospace; }
+
+    /* ---- Add Person Button ---- */
+    .btn-add {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--accent); color: #0F172A;
+      border: none; border-radius: 8px;
+      padding: 7px 14px; font-size: 12px; font-weight: 700;
+      cursor: pointer; white-space: nowrap;
+      transition: opacity 0.15s;
+    }
+    .btn-add:hover { opacity: 0.85; }
+    .btn-add svg { width: 14px; height: 14px; }
+
+    /* ---- Filter Row ---- */
+    .filter-row { padding: 10px 24px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .chip {
+      border: 1.5px solid var(--border); background: transparent; border-radius: 20px;
+      padding: 4px 13px; font-size: 12px; font-weight: 500; cursor: pointer;
+      color: var(--text-muted); transition: background 0.12s, border-color 0.12s, color 0.12s; outline: none;
+    }
+    .chip:hover { border-color: #94A3B8; color: var(--text); }
+    .chip.active { color: white; border-color: transparent; }
+
+    /* ---- Chart ---- */
+    .chart-wrapper { padding: 20px 24px; overflow-x: auto; }
+    .chart-wrapper::-webkit-scrollbar { height: 6px; }
+    .chart-wrapper::-webkit-scrollbar-track { background: #E2E8F0; border-radius: 3px; }
+    .chart-wrapper::-webkit-scrollbar-thumb { background: #94A3B8; border-radius: 3px; }
+    .chart { min-width: calc(var(--label-w) + var(--hour-w)*24); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+
+    /* TZ Header */
+    .tz-header-block { background: var(--tz-bg); }
+    .tz-row { display: grid; grid-template-columns: var(--label-w) 1fr; border-bottom: 1px solid rgba(255,255,255,0.05); }
+    .tz-row:last-child { border-bottom: none; }
+    .tz-name-cell { padding: 7px 16px; border-right: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; gap: 7px; }
+    .tz-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .tz-label-name { font-size: 11px; font-weight: 700; }
+    .tz-label-offset { font-size: 10px; color: #475569; font-family: 'SF Mono',monospace; }
+    .tz-hours { display: grid; grid-template-columns: repeat(24, var(--hour-w)); }
+    .tz-h-cell { padding: 7px 0; text-align: center; font-size: 10px; font-family: 'SF Mono',monospace; border-left: 1px solid rgba(255,255,255,0.04); color: #475569; }
+    .tz-h-cell.local-midnight { color: #94A3B8; font-weight: 600; }
+
+    /* UTC row */
+    .utc-ref-row { display: grid; grid-template-columns: var(--label-w) 1fr; background: #F8FAFC; border-bottom: 2px solid var(--border); }
+    .utc-ref-label { padding: 6px 16px; font-size: 10px; font-weight: 700; color: #94A3B8; letter-spacing: 0.08em; border-right: 1px solid var(--border); display: flex; align-items: center; }
+    .utc-hours { display: grid; grid-template-columns: repeat(24, var(--hour-w)); }
+    .utc-h-cell { padding: 6px 0; text-align: center; font-size: 10px; font-family: 'SF Mono',monospace; color: #94A3B8; border-left: 1px solid #EEF2F7; }
+
+    /* Person rows */
+    .person-row { display: grid; grid-template-columns: var(--label-w) 1fr; border-bottom: 1px solid var(--border); transition: background 0.1s; position: relative; }
+    .person-row:last-child { border-bottom: none; }
+    .person-row:hover { background: #FAFBFF; }
+    .person-row:hover .btn-delete { opacity: 1; }
+    .person-row.hidden { display: none !important; }
+
+    .person-label { padding: 10px 16px 10px 12px; border-right: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+    .person-label-inner { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+    .person-name { font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 2px; transition: color 0.12s, text-decoration-color 0.12s; }
+    .person-name:hover { color: #2563EB; text-decoration-color: #93C5FD; }
+    .person-badges { display: flex; gap: 4px; flex-wrap: wrap; }
+    .badge { font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 3px; color: white; letter-spacing: 0.03em; white-space: nowrap; }
+
+    /* Delete button */
+    .btn-delete {
+      opacity: 0; flex-shrink: 0;
+      width: 22px; height: 22px; border-radius: 5px;
+      border: 1.5px solid #FCA5A5; background: #FEF2F2;
+      color: #EF4444; font-size: 14px; line-height: 1;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: opacity 0.15s, background 0.12s;
+    }
+    .btn-delete:hover { background: #FEE2E2; }
+
+    /* Timeline */
+    .person-timeline { position: relative; display: grid; grid-template-columns: repeat(24, var(--hour-w)); min-height: 52px; }
+    .tl-cell { border-left: 1px solid #F1F5F9; }
+    .tl-cell.alt-bg { background: #FAFBFD; }
+    .shift-bar { position: absolute; top: 50%; transform: translateY(-50%); height: 26px; border-radius: 5px; display: flex; align-items: center; padding: 0 9px; cursor: default; z-index: 2; overflow: visible; }
+    .shift-bar-text { font-size: 10px; font-weight: 700; color: white; white-space: nowrap; pointer-events: none; }
+    .shift-bar .tip { display: none; position: absolute; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%); background: #0F172A; color: #E2E8F0; font-size: 11px; line-height: 1.6; padding: 7px 11px; border-radius: 7px; white-space: nowrap; pointer-events: none; z-index: 20; box-shadow: 0 4px 12px rgba(0,0,0,0.25); }
+    .shift-bar .tip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #0F172A; }
+    .shift-bar:hover .tip { display: block; }
+    .now-line { position: absolute; top: 0; bottom: 0; width: 2px; background: #EF4444; z-index: 10; pointer-events: none; }
+    .now-line::before { content: 'NOW'; position: absolute; top: 4px; left: 50%; transform: translateX(-50%); font-size: 7.5px; font-weight: 800; color: #EF4444; letter-spacing: 0.06em; white-space: nowrap; }
+
+    /* Count row */
+    .count-row { display: grid; grid-template-columns: var(--label-w) 1fr; background: #EFF6FF; border-top: 2px solid #BFDBFE; }
+    .count-row-label { padding: 10px 16px; font-size: 11px; font-weight: 700; color: #1D4ED8; letter-spacing: 0.05em; border-right: 1px solid #BFDBFE; display: flex; align-items: center; }
+    .count-cells { display: grid; grid-template-columns: repeat(24, var(--hour-w)); }
+    .count-cell { padding: 10px 0; text-align: center; font-size: 13px; font-weight: 700; font-family: 'SF Mono',monospace; color: #1D4ED8; border-left: 1px solid #BFDBFE; }
+    .count-cell.peak { background: #DBEAFE; }
+    .count-cell.zero { color: #BFDBFE; font-weight: 400; font-size: 12px; }
+
+    /* Legend */
+    .legend { padding: 12px 24px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+    .legend-swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+    .legend-now { display: flex; align-items: center; gap: 7px; }
+    .legend-now-line { width: 2px; height: 14px; background: #EF4444; }
+
+    /* ================================================================
+       MODAL
+       ================================================================ */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(15,23,42,0.55); backdrop-filter: blur(2px);
+      z-index: 100; align-items: center; justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: white; border-radius: 14px; width: 480px; max-width: calc(100vw - 32px);
+      box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-header {
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .modal-title { font-size: 15px; font-weight: 700; color: var(--text); }
+    .btn-close { background: none; border: none; font-size: 20px; color: var(--text-muted); cursor: pointer; line-height: 1; padding: 2px 6px; border-radius: 4px; }
+    .btn-close:hover { background: #F1F5F9; }
+
+    .modal-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .field input, .field select {
+      border: 1.5px solid var(--border); border-radius: 7px;
+      padding: 8px 10px; font-size: 13px; color: var(--text);
+      outline: none; transition: border-color 0.15s;
+      font-family: inherit;
+    }
+    .field input:focus, .field select:focus { border-color: var(--accent); }
+
+    .teams-label { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }
+    .teams-chips { display: flex; gap: 7px; flex-wrap: wrap; }
+    .team-toggle {
+      border: 1.5px solid var(--border); background: transparent; border-radius: 20px;
+      padding: 4px 11px; font-size: 12px; font-weight: 500; cursor: pointer;
+      color: var(--text-muted); transition: all 0.12s; outline: none;
+    }
+    .team-toggle.selected { color: white; border-color: transparent; }
+
+    .modal-footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex; justify-content: flex-end; gap: 10px;
+    }
+    .btn-cancel { background: #F1F5F9; border: none; border-radius: 7px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: var(--text-muted); cursor: pointer; }
+    .btn-cancel:hover { background: #E2E8F0; }
+    .btn-save { background: var(--header-bg); border: none; border-radius: 7px; padding: 8px 18px; font-size: 13px; font-weight: 600; color: white; cursor: pointer; transition: opacity 0.15s; }
+    .btn-save:hover { opacity: 0.85; }
+
+    /* Validation highlight */
+    .field input.invalid { border-color: #EF4444; }
+  </style>
+</head>
+<body>
+
+  <header class="app-header">
+    <div class="app-title">EMEA <span class="accent">Schedule</span> Tracker</div>
+    <div class="header-right">
+      <div class="dst-badge">
+        <div class="dst-dot" id="dstDot"></div>
+        <span id="dstLabel">Detecting…</span>
+      </div>
+      <div class="tz-clocks" id="tzClocks"></div>
+      <span id="spStatus" style="font-size:11px;font-weight:600;transition:color 0.3s;" title=""></span>
+      <button class="btn-add">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="8" y1="2" x2="8" y2="14"/><line x1="2" y1="8" x2="14" y2="8"/></svg>
+        Add Person
+      </button>
+    </div>
+  </header>
+
+  <div class="filter-row" id="filterRow">
+    <!-- rendered by JS -->
+  </div>
+
+  <div class="chart-wrapper">
+    <div class="chart">
+      <div class="tz-header-block" id="tzHeaderBlock"></div>
+      <div class="utc-ref-row">
+        <div class="utc-ref-label">UTC</div>
+        <div class="utc-hours" id="utcRow"></div>
+      </div>
+      <div id="peopleSection"></div>
+      <div class="count-row">
+        <div class="count-row-label">Online</div>
+        <div class="count-cells" id="countRow"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend" id="legend"></div>
+
+  <!-- ================================================================
+       ADD PERSON MODAL
+       ================================================================ -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="modal-title" id="modalTitle">Add Person</span>
+        <button class="btn-close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Full name</label>
+          <input type="text" id="f-name" placeholder="e.g. Alex Johnson">
+        </div>
+        <div class="field">
+          <label>Timezone</label>
+          <select id="f-tz">
+            <option value="Europe/London">UK — Europe/London</option>
+            <option value="Europe/Paris">CET — Europe/Paris</option>
+            <option value="Europe/Helsinki">EET — Europe/Helsinki</option>
+            <option value="Asia/Dubai">GST — Asia/Dubai</option>
+            <option value="Asia/Manila">PHT — Asia/Manila</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Shift start (local hour)</label>
+            <input type="number" id="f-start" min="0" max="23" placeholder="e.g. 9">
+          </div>
+          <div class="field">
+            <label>Shift end (local hour)</label>
+            <input type="number" id="f-end" min="0" max="23" placeholder="e.g. 18">
+          </div>
+        </div>
+        <div>
+          <div class="teams-label">Teams <span style="font-weight:400;color:#94A3B8">(select one or more)</span></div>
+          <div class="teams-chips" id="teamToggles"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-cancel">Cancel</button>
+        <button class="btn-save" id="btnSave">Add Person</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // ================================================================== config
+  const HOUR_PX = 48;
+
+  const TIMEZONES = [
+    { name: 'UK',  tz: 'Europe/London',   color: '#38BDF8' },
+    { name: 'CET', tz: 'Europe/Paris',    color: '#A78BFA' },
+    { name: 'EET', tz: 'Europe/Helsinki', color: '#F472B6' },
+    { name: 'GST', tz: 'Asia/Dubai',      color: '#14B8A6' },
+    { name: 'PHT', tz: 'Asia/Manila',     color: '#FB923C' },
+  ];
+
+  const TEAMS = ['APX','Moxy','Rules Manager','Genesis','Tradex','Data','Geneva Acct','Geneva Archi','Investor Accounting','Investract','GLX','NAV'];
+
+  const TEAM_COLOR = {
+    'APX':                  '#6366F1',
+    'Moxy':                 '#10B981',
+    'Rules Manager':        '#06B6D4',
+    'Genesis':              '#0EA5E9',
+    'Tradex':               '#F97316',
+    'Data':                 '#8B5CF6',
+    'Geneva Acct':          '#EC4899',
+    'Geneva Archi':         '#F59E0B',
+    'Investor Accounting':  '#14B8A6',
+    'Investract':               '#EF4444',
+    'GLX':                      '#84CC16',
+    'NAV':                      '#D946EF',
+  };
+
+  const STORAGE_KEY = 'emea-schedule-people';
+
+  const DEFAULT_PEOPLE = [
+    { id:1, name:'Sarah Chen',    tz:'Asia/Manila',         shiftStart:9,  shiftEnd:18, teams:['APX','Moxy'] },
+    { id:2, name:'James Webb',    tz:'Europe/London',        shiftStart:8,  shiftEnd:17, teams:['Genesis','APX'] },
+    { id:3, name:'Marie Dubois',  tz:'Europe/Paris',         shiftStart:9,  shiftEnd:18, teams:['Tradex'] },
+    { id:4, name:'Alex Petrov',   tz:'Europe/Helsinki',      shiftStart:8,  shiftEnd:17, teams:['Data','Genesis'] },
+    { id:5, name:'Emma Wilson',   tz:'Europe/London',        shiftStart:12, shiftEnd:21, teams:['Geneva Acct'] },
+    { id:6, name:'Carlos Silva',  tz:'Europe/Paris',         shiftStart:7,  shiftEnd:16, teams:['Investor Accounting','Tradex'] },
+    { id:7, name:'Priya Patel',   tz:'Europe/Helsinki',      shiftStart:9,  shiftEnd:18, teams:['APX'] },
+    { id:8, name:"Liam O'Brien",  tz:'Europe/London',        shiftStart:6,  shiftEnd:15, teams:['Investract','Moxy'] },
+  ];
+
+  // ============================================================ Persistence (localStorage)
+  // Data saves in the browser and survives page refreshes.
+  // Note: localStorage is per-browser — each person has their own saved state.
+  // To update the team's default schedule, edit DEFAULT_PEOPLE below and re-upload to GitHub.
+
+  function showSaveStatus(ok, msg) {
+    const el = document.getElementById('spStatus');
+    if (!el) return;
+    el.textContent = ok ? '✓ Saved' : '⚠ Not saved';
+    el.title       = msg || '';
+    el.style.color = ok ? '#86efac' : '#fca5a5';
+    clearTimeout(el._t);
+    if (ok) el._t = setTimeout(() => { el.textContent = ''; el.title = ''; }, 3000);
+  }
+
+  function persist() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(PEOPLE));
+      showSaveStatus(true);
+    } catch(e) {
+      showSaveStatus(false, 'localStorage unavailable in this browser/context');
+    }
+  }
+
+  function loadPeople() {
+    try { const s = localStorage.getItem(STORAGE_KEY); if (s) return JSON.parse(s); } catch {}
+    return DEFAULT_PEOPLE.map(p => ({...p}));
+  }
+
+  let PEOPLE = loadPeople();
+  let nextId = PEOPLE.reduce((m, p) => Math.max(m, p.id), 0) + 1;
+
+  // ================================================================== utils
+  function getUTCOffset(tzName) {
+    const now = new Date();
+    const tz  = new Date(now.toLocaleString('en-US', { timeZone: tzName }));
+    const utc = new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }));
+    return Math.round((tz - utc) / 3600000);
+  }
+
+  function isDST(tzName) {
+    const now = new Date();
+    const jan    = new Date(now.getFullYear(), 0, 1);
+    const tzJan  = new Date(jan.toLocaleString('en-US', { timeZone: tzName }));
+    const utcJan = new Date(jan.toLocaleString('en-US', { timeZone: 'UTC' }));
+    return getUTCOffset(tzName) > Math.round((tzJan - utcJan) / 3600000);
+  }
+
+  function fmtHour(h) { return h + ':00'; }
+
+  function nowInTZ(tzName) {
+    return new Date().toLocaleTimeString('en-GB', { timeZone: tzName, hour:'2-digit', minute:'2-digit', hour12:false });
+  }
+
+  function shiftUTC(person) {
+    const off = getUTCOffset(person.tz);
+    return {
+      startUTC: ((person.shiftStart - off) + 24) % 24,
+      endUTC:   ((person.shiftEnd   - off) + 24) % 24,
+    };
+  }
+
+  function teamColor(team) { return TEAM_COLOR[team] || '#94A3B8'; }
+
+  // ================================================================== filter
+  let activeFilter = 'all';
+
+  function setFilter(team) {
+    activeFilter = team;
+    document.querySelectorAll('.chip').forEach(c => {
+      const isActive = c.dataset.team === team;
+      c.classList.toggle('active', isActive);
+      if (isActive) {
+        c.style.background = c.dataset.team === 'all' ? '#334155' : teamColor(c.dataset.team);
+      } else {
+        c.style.background = '';
+      }
+    });
+    document.querySelectorAll('.person-row').forEach(row => {
+      const p = PEOPLE.find(x => x.id === +row.dataset.id);
+      if (p) row.classList.toggle('hidden', team !== 'all' && !p.teams.includes(team));
+    });
+    renderCounts();
+  }
+
+  function matchesFilter(p) { return activeFilter === 'all' || p.teams.includes(activeFilter); }
+
+  // ================================================================== render
+  function renderFilterRow() {
+    const row = document.getElementById('filterRow');
+    const allBtn = `<button class="chip${activeFilter==='all'?' active':''}" data-team="all">All Teams</button>`;
+    const teamBtns = TEAMS.map(t => {
+      const col = teamColor(t);
+      const isActive = activeFilter === t;
+      const style = isActive ? `style="background:${col}"` : '';
+      return `<button class="chip${isActive?' active':''}" data-team="${t}" ${style}>${t}</button>`;
+    }).join('');
+    row.innerHTML = allBtn + teamBtns;
+    if (activeFilter === 'all') {
+      document.querySelector('.chip[data-team="all"]').style.background = '#334155';
+    }
+  }
+
+  function renderTZClocks() {
+    document.getElementById('tzClocks').innerHTML = TIMEZONES.map(t => `
+      <div class="tz-clock">
+        <div class="tz-clock-tz" style="color:${t.color}">${t.name}</div>
+        <div class="tz-clock-time" id="clk-${t.name}">${nowInTZ(t.tz)}</div>
+      </div>`).join('');
+    setInterval(() => {
+      TIMEZONES.forEach(t => {
+        const el = document.getElementById('clk-'+t.name);
+        if (el) el.textContent = nowInTZ(t.tz);
+      });
+    }, 15000);
+  }
+
+  function renderDSTBadge() {
+    const dot = document.getElementById('dstDot');
+    const lbl = document.getElementById('dstLabel');
+    const on  = isDST('Europe/London');
+    dot.classList.toggle('dst-on', on);
+    lbl.textContent = on ? 'Summer Time (BST / CEST)' : 'Winter Time (GMT / CET)';
+  }
+
+  function renderTZHeader() {
+    document.getElementById('tzHeaderBlock').innerHTML = TIMEZONES.map(t => {
+      const off  = getUTCOffset(t.tz);
+      const sign = off >= 0 ? '+' : '';
+      const dstMark = isDST(t.tz) ? ' ☀' : '';
+      const hours = Array.from({length:24}, (_, u) => {
+        const local = (u + off + 24) % 24;
+        return `<div class="tz-h-cell${local===0?' local-midnight':''}" style="color:${t.color}99">${fmtHour(local)}</div>`;
+      }).join('');
+      return `<div class="tz-row">
+        <div class="tz-name-cell">
+          <div class="tz-dot" style="background:${t.color}"></div>
+          <span class="tz-label-name" style="color:${t.color}">${t.name}</span>
+          <span class="tz-label-offset">UTC${sign}${off}${dstMark}</span>
+        </div>
+        <div class="tz-hours">${hours}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderUTCRow() {
+    document.getElementById('utcRow').innerHTML =
+      Array.from({length:24}, (_, h) => `<div class="utc-h-cell">${fmtHour(h)}</div>`).join('');
+  }
+
+  function renderPeople() {
+    const now    = new Date();
+    const nowUTC = now.getUTCHours() + now.getUTCMinutes() / 60;
+
+    document.getElementById('peopleSection').innerHTML = PEOPLE.map(p => {
+      const { startUTC, endUTC } = shiftUTC(p);
+      const dur   = endUTC > startUTC ? endUTC - startUTC : (24 - startUTC + endUTC);
+      const left  = startUTC * HOUR_PX;
+      const width = dur * HOUR_PX;
+      const color = teamColor(p.teams[0]);
+      const off   = getUTCOffset(p.tz);
+      const sign  = off >= 0 ? '+' : '';
+      const tzLabel = TIMEZONES.find(t => t.tz === p.tz)?.name ?? p.tz;
+      const isHidden = activeFilter !== 'all' && !p.teams.includes(activeFilter);
+
+      const badges = p.teams.map(t =>
+        `<span class="badge" style="background:${teamColor(t)}">${t}</span>`
+      ).join('');
+
+      const cells = Array.from({length:24}, (_, h) =>
+        `<div class="tl-cell${h%2===0?' alt-bg':''}"></div>`
+      ).join('');
+
+      return `
+        <div class="person-row${isHidden?' hidden':''}" data-id="${p.id}">
+          <div class="person-label">
+            <div class="person-label-inner">
+              <div class="person-name" title="Click to edit">${p.name}</div>
+              <div class="person-badges">${badges}</div>
+            </div>
+            <button class="btn-delete" title="Remove ${p.name}">×</button>
+          </div>
+          <div class="person-timeline">
+            ${cells}
+            <div class="shift-bar" style="left:${left}px;width:${width}px;background:${color}">
+              <span class="shift-bar-text">${p.shiftStart}:00 – ${p.shiftEnd}:00</span>
+              <div class="tip">
+                <strong>${p.name}</strong><br>
+                Local: ${p.shiftStart}:00 – ${p.shiftEnd}:00 (${tzLabel}, UTC${sign}${off})<br>
+                UTC:&nbsp;&nbsp;&nbsp;${fmtHour(startUTC)} – ${fmtHour(endUTC)}
+              </div>
+            </div>
+            <div class="now-line" style="left:${nowUTC * HOUR_PX}px"></div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function renderCounts() {
+    const counts = Array.from({length:24}, (_, h) =>
+      PEOPLE.filter(p => {
+        if (!matchesFilter(p)) return false;
+        const { startUTC, endUTC } = shiftUTC(p);
+        return endUTC > startUTC
+          ? h >= startUTC && h < endUTC
+          : h >= startUTC || h < endUTC;
+      }).length
+    );
+    const peak = Math.max(...counts);
+    document.getElementById('countRow').innerHTML = counts.map(c => {
+      const cls = c === 0 ? 'zero' : c === peak ? 'peak' : '';
+      return `<div class="count-cell ${cls}">${c}</div>`;
+    }).join('');
+  }
+
+  function renderLegend() {
+    const items = TEAMS.map(t =>
+      `<div class="legend-item">
+        <div class="legend-swatch" style="background:${teamColor(t)}"></div>${t}
+      </div>`
+    ).join('');
+    document.getElementById('legend').innerHTML = `
+      <span style="font-size:11px;font-weight:600;color:#94A3B8;letter-spacing:.05em;margin-right:4px">TEAMS</span>
+      ${items}
+      <div class="legend-now" style="margin-left:8px">
+        <div class="legend-now-line"></div>
+        <span style="font-size:12px;color:#EF4444;font-weight:600">Current time (UTC)</span>
+      </div>`;
+  }
+
+  // ================================================================== CRUD
+  function removePerson(id) {
+    PEOPLE = PEOPLE.filter(p => p.id !== id);
+    persist();
+    renderPeople();
+    renderCounts();
+  }
+
+  // ================================================================== modal
+  let selectedTeams = [];
+  let editingId = null;   // null = add mode, number = edit mode
+
+  function openModal() {
+    editingId = null;
+    selectedTeams = [];
+    document.getElementById('f-name').value = '';
+    document.getElementById('f-tz').value = 'Europe/London';
+    document.getElementById('f-start').value = '';
+    document.getElementById('f-end').value = '';
+    document.getElementById('modalTitle').textContent = 'Add Person';
+    document.getElementById('btnSave').textContent = 'Add Person';
+    renderTeamToggles();
+    document.getElementById('modalOverlay').classList.add('open');
+    document.getElementById('f-name').focus();
+  }
+
+  function openEditModal(id) {
+    const p = PEOPLE.find(x => x.id === id);
+    if (!p) return;
+    editingId = id;
+    selectedTeams = [...p.teams];
+    document.getElementById('f-name').value = p.name;
+    document.getElementById('f-tz').value = p.tz;
+    document.getElementById('f-start').value = p.shiftStart;
+    document.getElementById('f-end').value = p.shiftEnd;
+    document.getElementById('modalTitle').textContent = 'Edit Person';
+    document.getElementById('btnSave').textContent = 'Save Changes';
+    renderTeamToggles();
+    document.getElementById('modalOverlay').classList.add('open');
+    document.getElementById('f-name').focus();
+  }
+
+  function closeModal() {
+    document.getElementById('modalOverlay').classList.remove('open');
+  }
+
+  function overlayClick(e) {
+    if (e.target === document.getElementById('modalOverlay')) closeModal();
+  }
+
+  function renderTeamToggles() {
+    document.getElementById('teamToggles').innerHTML = TEAMS.map(t => {
+      const sel = selectedTeams.includes(t);
+      const style = sel ? `style="background:${teamColor(t)}"` : '';
+      return `<button class="team-toggle${sel?' selected':''}" ${style} data-team="${t}">${t}</button>`;
+    }).join('');
+  }
+
+  function toggleTeam(team, btn) {
+    if (selectedTeams.includes(team)) {
+      selectedTeams = selectedTeams.filter(t => t !== team);
+      btn.classList.remove('selected');
+      btn.style.background = '';
+    } else {
+      selectedTeams.push(team);
+      btn.classList.add('selected');
+      btn.style.background = teamColor(team);
+    }
+  }
+
+  function savePerson() {
+    const nameEl  = document.getElementById('f-name');
+    const startEl = document.getElementById('f-start');
+    const endEl   = document.getElementById('f-end');
+
+    nameEl.classList.remove('invalid');
+    startEl.classList.remove('invalid');
+    endEl.classList.remove('invalid');
+
+    let valid = true;
+    if (!nameEl.value.trim())                                             { nameEl.classList.add('invalid');  valid = false; }
+    if (startEl.value === '' || +startEl.value < 0 || +startEl.value > 23) { startEl.classList.add('invalid'); valid = false; }
+    if (endEl.value === ''   || +endEl.value < 0   || +endEl.value > 23)   { endEl.classList.add('invalid');   valid = false; }
+    if (selectedTeams.length === 0) {
+      document.getElementById('teamToggles').style.outline = '2px solid #EF4444';
+      document.getElementById('teamToggles').style.borderRadius = '8px';
+      valid = false;
+    } else {
+      document.getElementById('teamToggles').style.outline = '';
+    }
+    if (!valid) return;
+
+    if (editingId !== null) {
+      // Edit existing
+      const p = PEOPLE.find(x => x.id === editingId);
+      if (p) {
+        p.name       = nameEl.value.trim();
+        p.tz         = document.getElementById('f-tz').value;
+        p.shiftStart = +startEl.value;
+        p.shiftEnd   = +endEl.value;
+        p.teams      = [...selectedTeams];
+      }
+    } else {
+      // Add new
+      PEOPLE.push({
+        id:         nextId++,
+        name:       nameEl.value.trim(),
+        tz:         document.getElementById('f-tz').value,
+        shiftStart: +startEl.value,
+        shiftEnd:   +endEl.value,
+        teams:      [...selectedTeams],
+      });
+    }
+
+    closeModal();
+    persist();
+    renderPeople();
+    renderCounts();
+  }
+
+  // ================================================================== init
+  function initEvents() {
+    // Header
+    document.querySelector('.btn-add').addEventListener('click', openModal);
+
+    // Modal backdrop
+    document.getElementById('modalOverlay').addEventListener('click', function(e) {
+      if (e.target === this) closeModal();
+    });
+
+    // Modal buttons
+    document.querySelector('.btn-close').addEventListener('click', closeModal);
+    document.querySelector('.btn-cancel').addEventListener('click', closeModal);
+    document.getElementById('btnSave').addEventListener('click', savePerson);
+
+    // Filter chips (delegated — filterRow re-renders on filter change)
+    document.getElementById('filterRow').addEventListener('click', function(e) {
+      const chip = e.target.closest('.chip');
+      if (chip) setFilter(chip.dataset.team);
+    });
+
+    // People rows (delegated — peopleSection re-renders on data change)
+    document.getElementById('peopleSection').addEventListener('click', function(e) {
+      const name = e.target.closest('.person-name');
+      if (name) {
+        const row = name.closest('[data-id]');
+        if (row) openEditModal(+row.dataset.id);
+        return;
+      }
+      const del = e.target.closest('.btn-delete');
+      if (del) {
+        const row = del.closest('[data-id]');
+        if (row) removePerson(+row.dataset.id);
+      }
+    });
+
+    // Team toggles in modal (delegated — teamToggles re-renders when modal opens)
+    document.getElementById('teamToggles').addEventListener('click', function(e) {
+      const btn = e.target.closest('.team-toggle');
+      if (btn) toggleTeam(btn.dataset.team, btn);
+    });
+  }
+
+  renderTZClocks();
+  renderDSTBadge();
+  renderTZHeader();
+  renderUTCRow();
+  renderFilterRow();
+  renderPeople();
+  renderCounts();
+  renderLegend();
+  initEvents();
+</script>
+</body>
+</html>
